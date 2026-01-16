@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Input/Output folders (user data)
+input/
+output/
+
+# Bun
+bun.lockb
+
+# TypeScript
+*.tsbuildinfo
+
+# OS
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
