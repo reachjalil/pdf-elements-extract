@@ -280,14 +280,23 @@ function createSvgDocument(
     return '';
   }
   
-  // Calculate bounds from all paths
+  // Calculate bounds from all paths (in PDF coordinate space)
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const g of validGroups) {
-    minX = Math.min(minX, g.bounds.minX);
-    minY = Math.min(minY, g.bounds.minY);
-    maxX = Math.max(maxX, g.bounds.maxX);
-    maxY = Math.max(maxY, g.bounds.maxY);
+    if (g.bounds.minX < Infinity) minX = Math.min(minX, g.bounds.minX);
+    if (g.bounds.minY < Infinity) minY = Math.min(minY, g.bounds.minY);
+    if (g.bounds.maxX > -Infinity) maxX = Math.max(maxX, g.bounds.maxX);
+    if (g.bounds.maxY > -Infinity) maxY = Math.max(maxY, g.bounds.maxY);
   }
+  
+  // Use actual content bounds for viewBox
+  const contentWidth = maxX - minX;
+  const contentHeight = maxY - minY;
+  
+  // Scale to reasonable output size (aim for ~2000px width max)
+  const scale = contentWidth > 2000 ? 2000 / contentWidth : 1;
+  const outputWidth = Math.round(contentWidth * scale);
+  const outputHeight = Math.round(contentHeight * scale);
   
   const paths = validGroups.map(g => {
     const attrs = [`d="${g.d}"`];
@@ -295,16 +304,16 @@ function createSvgDocument(
     else attrs.push('fill="none"');
     if (g.stroke && g.stroke !== 'none') attrs.push(`stroke="${g.stroke}"`);
     if (g.strokeWidth > 0) attrs.push(`stroke-width="${g.strokeWidth.toFixed(2)}"`);
-    return `  <path ${attrs.join(' ')} />`;
+    return `    <path ${attrs.join(' ')} />`;
   }).join('\n');
   
-  // Use viewport dimensions (PDF coordinates can be large)
-  const width = viewport.width;
-  const height = viewport.height;
-  
+  // Use content bounds for viewBox, flip Y axis with transform
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">
-  <g transform="scale(1, -1) translate(0, -${height})">
+<svg xmlns="http://www.w3.org/2000/svg" 
+     viewBox="${minX} ${minY} ${contentWidth} ${contentHeight}" 
+     width="${outputWidth}" 
+     height="${outputHeight}">
+  <g transform="translate(0, ${maxY + minY}) scale(1, -1)">
 ${paths}
   </g>
 </svg>`;
