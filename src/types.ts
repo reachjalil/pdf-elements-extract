@@ -3,7 +3,7 @@
  */
 
 export interface ExtractedElement {
-  type: 'svg' | 'table' | 'image' | 'text';
+  type: 'svg' | 'table' | 'image';
   pageNumber: number;
   index: number;
   filename: string;

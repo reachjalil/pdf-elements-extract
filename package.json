@@ -6,14 +6,17 @@
   "scripts": {
     "extract": "bun run src/index.ts",
     "extract:all": "bun run src/index.ts --all",
+    "screenshot": "bun run src/screenshot.ts",
     "dev": "bun --watch src/index.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "canvas": "^3.2.1",
     "chalk": "^5.4.1",
     "commander": "^13.1.0",
     "consola": "^3.4.2",
     "ora": "^9.0.0",
+    "pdf-poppler": "^0.2.3",
     "pdfjs-dist": "^4.10.38"
   },
   "devDependencies": {

@@ -66,14 +66,16 @@ program
 function printSummary(results: Awaited<ReturnType<typeof extractPDF>>[]) {
   let totalSvg = 0;
   let totalTables = 0;
+  let totalImages = 0;
   
   for (const result of results) {
     totalSvg += result.elements.filter(e => e.type === 'svg').length;
     totalTables += result.elements.filter(e => e.type === 'table').length;
+    totalImages += result.elements.filter(e => e.type === 'image').length;
   }
   
   console.log('');
-  consola.success(`Total: ${totalSvg} SVG files, ${totalTables} CSV files`);
+  consola.success(`Total: ${totalSvg} SVGs, ${totalImages} images, ${totalTables} CSVs`);
 }
 
 program.parse();

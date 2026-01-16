@@ -6,9 +6,10 @@ import { consola } from 'consola';
 
 import type { ExtractionResult, ExtractionMetadata, PageMetadata, ExtractorOptions } from './types.js';
 import { createOutputStructure, createPageDirectory } from './utils/fs.js';
-import { getSvgFilename, getTableFilename } from './utils/naming.js';
+import { getSvgFilename, getTableFilename, getImageFilename } from './utils/naming.js';
 import { extractSvgFromPage, hasVectorContent } from './extractors/svg.js';
 import { extractTablesFromPage, tableToCSV, hasTableContent } from './extractors/table.js';
+import { extractImagesFromPage, imageToPngBuffer, hasImages } from './extractors/image.js';
 
 // Concurrency limit for parallel page processing
 const CONCURRENCY_LIMIT = 8;
@@ -41,10 +42,7 @@ async function processPage(
     const operatorList = await page.getOperatorList();
     
     if (hasVectorContent(operatorList)) {
-      const svgContent = await extractSvgFromPage(operatorList, {
-        width: viewport.width,
-        height: viewport.height,
-      });
+      const svgContent = await extractSvgFromPage(page);
       
       // Write SVG files in parallel
       await Promise.all(svgContent.map(async (svg, i) => {
@@ -60,6 +58,25 @@ async function processPage(
         });
         
         pageMetadata.svgCount++;
+      }));
+    }
+    
+    // Extract embedded images (raster drawings)
+    if (hasImages(operatorList)) {
+      const images = await extractImagesFromPage(page, operatorList);
+      
+      await Promise.all(images.map(async (img, i) => {
+        const filename = getImageFilename(i + 1);
+        const filepath = join(pageDir, filename);
+        const pngBuffer = imageToPngBuffer(img);
+        await writeFile(filepath, pngBuffer);
+        
+        elements.push({
+          type: 'image',
+          pageNumber: pageNum,
+          index: i + 1,
+          filename,
+        });
       }));
     }
   }
@@ -199,8 +216,9 @@ export async function extractPDF(
   const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
   const svgCount = result.elements.filter(e => e.type === 'svg').length;
   const tableCount = result.elements.filter(e => e.type === 'table').length;
+  const imageCount = result.elements.filter(e => e.type === 'image').length;
   
-  consola.success(`Done in ${elapsed}s → ${svgCount} SVGs, ${tableCount} tables`);
+  consola.success(`Done in ${elapsed}s → ${svgCount} SVGs, ${imageCount} images, ${tableCount} tables`);
   
   return result;
 }
