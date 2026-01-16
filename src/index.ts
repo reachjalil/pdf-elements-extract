@@ -9,7 +9,7 @@
  */
 
 import { program } from 'commander';
-import chalk from 'chalk';
+import { consola } from 'consola';
 import { join, resolve, basename } from 'node:path';
 import { exists } from 'node:fs/promises';
 
@@ -28,9 +28,8 @@ program
   .option('--no-svg', 'Skip SVG extraction')
   .option('--no-tables', 'Skip table extraction')
   .option('-v, --verbose', 'Verbose output', false)
+  .option('-c, --concurrency <num>', 'Number of parallel workers', '8')
   .action(async (file, options) => {
-    console.log(chalk.bold.blue('\n🔍 PDF Elements Extractor\n'));
-    
     const extractorOptions: ExtractorOptions = {
       extractSvg: options.svg !== false,
       extractTables: options.tables !== false,
@@ -43,8 +42,8 @@ program
         const pdfPath = file.startsWith('/') ? file : join(INPUT_DIR, file);
         
         if (!await exists(pdfPath)) {
-          console.error(chalk.red(`❌ File not found: ${pdfPath}`));
-          console.log(chalk.gray(`\nPlace PDF files in: ${INPUT_DIR}`));
+          consola.error(`File not found: ${pdfPath}`);
+          consola.info(`Place PDF files in: ${INPUT_DIR}`);
           process.exit(1);
         }
         
@@ -52,9 +51,6 @@ program
         printSummary([result]);
       } else {
         // Process all PDFs
-        console.log(chalk.gray(`Input folder: ${INPUT_DIR}`));
-        console.log(chalk.gray(`Output folder: ${OUTPUT_DIR}\n`));
-        
         const results = await extractAllPDFs(INPUT_DIR, OUTPUT_DIR, extractorOptions);
         
         if (results.length > 0) {
@@ -62,31 +58,22 @@ program
         }
       }
     } catch (error) {
-      console.error(chalk.red('\n❌ Error:'), error);
+      consola.error('Extraction failed:', error);
       process.exit(1);
     }
   });
 
 function printSummary(results: Awaited<ReturnType<typeof extractPDF>>[]) {
-  console.log(chalk.bold.green('\n✨ Extraction Complete!\n'));
-  
   let totalSvg = 0;
   let totalTables = 0;
   
   for (const result of results) {
-    const svgCount = result.elements.filter(e => e.type === 'svg').length;
-    const tableCount = result.elements.filter(e => e.type === 'table').length;
-    
-    totalSvg += svgCount;
-    totalTables += tableCount;
-    
-    console.log(chalk.cyan(`📄 ${result.pdfName}`));
-    console.log(chalk.gray(`   Pages: ${result.totalPages} | SVGs: ${svgCount} | Tables: ${tableCount}`));
-    console.log(chalk.gray(`   Output: ${result.outputPath}\n`));
+    totalSvg += result.elements.filter(e => e.type === 'svg').length;
+    totalTables += result.elements.filter(e => e.type === 'table').length;
   }
   
-  console.log(chalk.bold('─'.repeat(40)));
-  console.log(chalk.bold(`Total: ${totalSvg} SVG files, ${totalTables} CSV files`));
+  console.log('');
+  consola.success(`Total: ${totalSvg} SVG files, ${totalTables} CSV files`);
 }
 
 program.parse();
