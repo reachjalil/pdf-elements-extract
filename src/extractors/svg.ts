@@ -179,9 +179,119 @@ export async function extractSvgFromPage(
     return [];
   }
   
-  // Create a single SVG with all paths for the page
-  const svgContent = createSvgDocument(pathGroups, viewport);
-  return svgContent ? [svgContent] : [];
+  // Group paths into separate drawings based on spatial proximity
+  const drawingGroups = groupPathsSpatially(pathGroups);
+  
+  // Create separate SVG for each drawing group
+  const svgDocuments: string[] = [];
+  for (const group of drawingGroups) {
+    if (group.length > 0) {
+      const svg = createSvgDocument(group, viewport);
+      if (svg) {
+        svgDocuments.push(svg);
+      }
+    }
+  }
+  
+  return svgDocuments;
+}
+
+/**
+ * Groups paths into separate drawings based on spatial proximity
+ * Paths with overlapping or nearby bounding boxes are grouped together
+ */
+function groupPathsSpatially(paths: PathGroup[]): PathGroup[][] {
+  if (paths.length === 0) return [];
+  
+  // Filter out paths with invalid bounds
+  const validPaths = paths.filter(p => 
+    isFinite(p.bounds.minX) && isFinite(p.bounds.minY) &&
+    isFinite(p.bounds.maxX) && isFinite(p.bounds.maxY)
+  );
+  
+  if (validPaths.length === 0) return [];
+  
+  // Calculate overall bounds to determine spacing threshold
+  let overallMinX = Infinity, overallMinY = Infinity;
+  let overallMaxX = -Infinity, overallMaxY = -Infinity;
+  
+  for (const p of validPaths) {
+    overallMinX = Math.min(overallMinX, p.bounds.minX);
+    overallMinY = Math.min(overallMinY, p.bounds.minY);
+    overallMaxX = Math.max(overallMaxX, p.bounds.maxX);
+    overallMaxY = Math.max(overallMaxY, p.bounds.maxY);
+  }
+  
+  const pageWidth = overallMaxX - overallMinX;
+  const pageHeight = overallMaxY - overallMinY;
+  
+  // Threshold for grouping: paths within 5% of page dimensions are considered related
+  const threshold = Math.max(pageWidth, pageHeight) * 0.05;
+  
+  // Use union-find to group overlapping/nearby paths
+  const parent: number[] = validPaths.map((_, i) => i);
+  
+  function find(x: number): number {
+    if (parent[x] !== x) parent[x] = find(parent[x]);
+    return parent[x];
+  }
+  
+  function union(a: number, b: number): void {
+    const pa = find(a);
+    const pb = find(b);
+    if (pa !== pb) parent[pa] = pb;
+  }
+  
+  // Check pairs for overlap/proximity - limit comparisons for performance
+  const step = validPaths.length > 10000 ? Math.ceil(validPaths.length / 1000) : 1;
+  
+  for (let i = 0; i < validPaths.length; i += step) {
+    for (let j = i + 1; j < validPaths.length; j += step) {
+      if (boundsOverlapOrNear(validPaths[i].bounds, validPaths[j].bounds, threshold)) {
+        union(i, j);
+      }
+    }
+  }
+  
+  // Collect groups
+  const groupMap = new Map<number, PathGroup[]>();
+  for (let i = 0; i < validPaths.length; i++) {
+    const root = find(i);
+    if (!groupMap.has(root)) groupMap.set(root, []);
+    groupMap.get(root)!.push(validPaths[i]);
+  }
+  
+  // Sort groups by size (largest first) and filter small groups
+  const groups = Array.from(groupMap.values())
+    .filter(g => g.length >= 5) // Minimum 5 paths to be considered a drawing
+    .sort((a, b) => b.length - a.length);
+  
+  return groups;
+}
+
+/**
+ * Checks if two bounding boxes overlap or are near each other
+ */
+function boundsOverlapOrNear(
+  a: { minX: number; minY: number; maxX: number; maxY: number },
+  b: { minX: number; minY: number; maxX: number; maxY: number },
+  threshold: number
+): boolean {
+  // Add threshold to bounds for proximity check
+  const aExpanded = {
+    minX: a.minX - threshold,
+    minY: a.minY - threshold,
+    maxX: a.maxX + threshold,
+    maxY: a.maxY + threshold,
+  };
+  
+  // Check if expanded bounds intersect
+  return !(
+    aExpanded.maxX < b.minX ||
+    aExpanded.minX > b.maxX ||
+    aExpanded.maxY < b.minY ||
+    aExpanded.minY > b.maxY
+  );
 }
 
 /**
